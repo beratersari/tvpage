@@ -1,0 +1,11 @@
+# Derleme çıktısı ve imza. Depoya girmez.
+/boot/build/
+/boot/lib/
+*.apk
+*.idsig
+*.keystore
+*.jks
+*.pass
+adbkey
+adbkey.pub
+*.pem

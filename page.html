@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Odam 2</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font-family: -apple-system, sans-serif; overscroll-behavior: none; }
+  #wrap { display: flex; flex-direction: column; height: 100%; }
+  #stage { position: relative; flex: 1; min-height: 0; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; touch-action: none; }
+  #cursor { position: absolute; left: 0; top: 0; z-index: 2; width: 32px; height: 32px; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.95)); }
+  @media (pointer: fine) { #cursor { display: none; } }
+  #cursor.on { display: block; }
+  #cursor svg { display: block; width: 32px; height: 32px; overflow: visible; transform-origin: 2px 1px; }
+  #cursor.down svg { transform: translate(1px, 1px) scale(.92); }
+  #cursor.flash svg { animation: cursorflash .16s ease; }
+  @keyframes cursorflash { 40% { transform: scale(.78); } }
+  @media (prefers-reduced-motion: reduce) { #cursor.flash svg { animation: none; } }
+  #status { position: absolute; left: 8px; bottom: 8px; z-index: 3; font-size: 13px; background: rgba(0,0,0,.55); padding: 4px 8px; border-radius: 8px; }
+  #keys, #padwrap { display: flex; gap: 8px; padding: 8px 8px 0; justify-content: center; flex-wrap: wrap; }
+  button { font-size: 16px; padding: 12px 14px; border-radius: 12px; border: 0; background: #2c2c2c; color: #fff; touch-action: manipulation; }
+  button:active { background: #444; }
+  #pad { display: grid; grid-template-columns: 72px 72px 72px; gap: 6px; justify-content: center; padding: 8px 8px calc(12px + env(safe-area-inset-bottom)); }
+  #pad button { height: 48px; padding: 0; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <video id="v" autoplay muted playsinline webkit-playsinline></video>
+    <svg id="cursor" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="M2 1 L2 23 L8.2 16.8 L14 28 L18.6 25.8 L12.6 14.6 L22 14.4 Z" fill="#fff" stroke="#000" stroke-width="1.6" stroke-linejoin="round"/>
+    </svg>
+    <div id="status">Baglaniyor</div>
+  </div>
+  <div id="keys">
+    <button type="button" data-key="4">Geri</button>
+    <button type="button" data-key="3">Ana sayfa</button>
+    <button type="button" data-key="25">Ses −</button>
+    <button type="button" data-key="24">Ses +</button>
+  </div>
+  <div id="pad">
+    <span></span><button type="button" data-key="19">Yukarı</button><span></span>
+    <button type="button" data-key="21">Sol</button>
+    <button type="button" data-key="23">Tamam</button>
+    <button type="button" data-key="22">Sağ</button>
+    <span></span><button type="button" data-key="20">Aşağı</button><span></span>
+  </div>
+</div>
+<script>
+(function () {
+  var video = document.getElementById("v");
+  var stage = document.getElementById("stage");
+  var statusEl = document.getElementById("status");
+  var ws, sb, q = [], codecs = "", reopen = true, delay = 1000;
+  video.muted = true;
+  video.playsInline = true;
+
+  function setStatus(t) { statusEl.textContent = t; }
+  var live = false;
+  function markLive() {
+    if (!live) { live = true; setStatus("Canlı"); }
+  }
+
+  function send(obj) {
+    if (!ws || ws.readyState !== 1) return;
+    ws.send(JSON.stringify(obj));
+  }
+
+  function pump() {
+    if (!sb || sb.updating || !q.length) return;
+    var buf = q.shift();
+    try { sb.appendBuffer(buf); }
+    catch (e) { setStatus("video hatasi"); }
+  }
+
+  function trim() {
+    if (!sb || sb.updating || !video.buffered.length) return false;
+    var start = video.buffered.start(0);
+    var end = video.buffered.end(video.buffered.length - 1);
+    if (end - start > 12) {
+      try { sb.remove(start, end - 4); return true; } catch (e) {}
+    }
+    if (end - video.currentTime > 0.6) video.currentTime = Math.max(0, end - 0.05);
+    return false;
+  }
+
+  function onUpdate() {
+    if (trim()) return;
+    if (video.paused) video.play().catch(function () {});
+    pump();
+  }
+
+  function reset(c) {
+    codecs = c.codecs;
+    q = [];
+    sb = null;
+    if (video.src) URL.revokeObjectURL(video.src);
+    var ms = new MediaSource();
+    video.src = URL.createObjectURL(ms);
+    ms.addEventListener("sourceopen", function () {
+      if (ms.readyState !== "open") return;
+      try { sb = ms.addSourceBuffer('video/mp4; codecs="' + codecs + '"'); }
+      catch (e) { setStatus("bu tarayici cozemiyor"); return; }
+      try { sb.mode = "segments"; } catch (e) {}
+      sb.addEventListener("updateend", onUpdate);
+      sb.addEventListener("error", function () { setStatus("video hatasi"); });
+      pump();
+      video.play().catch(function () {});
+    });
+  }
+
+  function connect() {
+    var proto = location.protocol === "https:" ? "wss://" : "ws://";
+    ws = new WebSocket(proto + location.host + "/ws");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = function () { delay = 1000; live = false; setStatus("ekran açılıyor"); };
+    ws.onclose = function () {
+      sb = null;
+      live = false;
+      if (!reopen) return;
+      setStatus("yeniden bağlanıyor");
+      setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 5000);
+    };
+    ws.onerror = function () { setStatus("bağlantı hatası"); };
+    ws.onmessage = function (ev) {
+      if (typeof ev.data === "string") {
+        var msg = JSON.parse(ev.data);
+        if (msg.type === "codec") reset(msg);
+        else if (msg.type === "status") setStatus(msg.text);
+        else if (msg.type === "reset") setStatus("yenileniyor");
+        return;
+      }
+      q.push(ev.data);
+      markLive();
+      pump();
+    };
+  }
+
+  var cursor = document.getElementById("cursor");
+  var cx = 0.5, cy = 0.5;
+  var pointers = {};
+  var gesture = null;
+  var mouse = null;
+
+  function clamp01(n) { return Math.min(1, Math.max(0, n)); }
+  function frac(n) { return Math.round(n * 10000) / 10000; }
+  function isMouse(ev) { return ev.pointerType === "mouse" || ev.pointerType === "pen"; }
+
+  function videoBox() {
+    var sr = stage.getBoundingClientRect();
+    var r = video.getBoundingClientRect();
+    var vw = video.videoWidth || r.width;
+    var vh = video.videoHeight || r.height;
+    if (!sr.width || !r.width || !r.height || !vw || !vh) return null;
+    var scale = Math.min(r.width / vw, r.height / vh);
+    var dw = vw * scale, dh = vh * scale;
+    return {
+      dw: dw,
+      dh: dh,
+      ox: (r.left - sr.left) + (r.width - dw) / 2,
+      oy: (r.top - sr.top) + (r.height - dh) / 2
+    };
+  }
+
+  function placeCursor() {
+    var box = videoBox();
+    if (!box) return;
+    cursor.style.transform = "translate(" + (box.ox + cx * box.dw) + "px," + (box.oy + cy * box.dh) + "px)";
+  }
+
+  function stagePoint(clientX, clientY) {
+    var sr = stage.getBoundingClientRect();
+    var box = videoBox();
+    if (!box || box.dw < 1 || box.dh < 1) return null;
+    var x = (clientX - sr.left - box.ox) / box.dw;
+    var y = (clientY - sr.top - box.oy) / box.dh;
+    if (x < 0 || y < 0 || x > 1 || y > 1) return null;
+    return { x: x, y: y };
+  }
+
+  function moveCursor(dx, dy) {
+    var box = videoBox();
+    if (!box || box.dw < 1 || box.dh < 1) return;
+    var dist = Math.hypot(dx, dy);
+    if (!dist) return;
+    var gain = 1.6 * (1 + Math.min(dist, 36) / 18);
+    cx = clamp01(cx + (dx * gain) / box.dw);
+    cy = clamp01(cy + (dy * gain) / box.dh);
+    placeCursor();
+  }
+
+  function flashCursor() {
+    cursor.classList.remove("flash");
+    void cursor.offsetWidth;
+    cursor.classList.add("flash");
+  }
+
+  function beginScroll() {
+    if (!gesture) return;
+    if (!gesture.base) {
+      gesture.base = {};
+      for (var id in pointers) gesture.base[id] = pointers[id].y;
+      gesture.scroll0 = 0;
+      gesture.scroll1 = 0;
+    }
+    gesture.multi = true;
+    var sum = 0, n = 0;
+    for (var id in gesture.base) {
+      if (!pointers[id]) continue;
+      sum += pointers[id].y - gesture.base[id];
+      n++;
+    }
+    if (n) gesture.scroll1 = sum / n;
+  }
+
+  function endGesture() {
+    var g = gesture;
+    gesture = null;
+    cursor.classList.remove("down");
+    cursor.classList.remove("drag");
+    if (!g) return;
+    if (g.multi) {
+      if (g.scroll0 == null || g.scroll1 == null) return;
+      var box = videoBox();
+      if (!box) return;
+      var dy = g.scroll1 - g.scroll0;
+      if (Math.abs(dy) < 24) return;
+      var y2 = clamp01(cy + (dy * 1.4) / box.dh);
+      if (Math.abs(y2 - cy) < 0.02) return;
+      send({ type: "swipe", x1: frac(cx), y1: frac(cy), x2: frac(cx), y2: frac(y2), ms: 220 });
+      return;
+    }
+    if (g.drag && g.moved) {
+      if (Math.hypot(cx - g.ox, cy - g.oy) < 0.012) {
+        send({ type: "tap", x: frac(cx), y: frac(cy) });
+        flashCursor();
+        return;
+      }
+      var px = 200;
+      var box2 = videoBox();
+      if (box2) px = Math.hypot((cx - g.ox) * box2.dw, (cy - g.oy) * box2.dh);
+      var ms = Math.round(Math.min(700, Math.max(180, px * 1.1)));
+      send({ type: "swipe", x1: frac(g.ox), y1: frac(g.oy), x2: frac(cx), y2: frac(cy), ms: ms });
+      return;
+    }
+    if (!g.moved) {
+      send({ type: "tap", x: frac(cx), y: frac(cy) });
+      flashCursor();
+    }
+  }
+
+  stage.addEventListener("pointerdown", function (ev) {
+    if (isMouse(ev) && ev.button !== 0) return;
+    if (isMouse(ev)) {
+      if (gesture) return;
+      var p = stagePoint(ev.clientX, ev.clientY);
+      if (!p) return;
+      flushText();
+      mouse = { id: ev.pointerId, x0: p.x, y0: p.y, x: p.x, y: p.y, sx: ev.clientX, sy: ev.clientY };
+      cursor.classList.remove("on");
+      try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
+      video.play().catch(function () {});
+      ev.preventDefault();
+      return;
+    }
+    if (mouse) return;
+    flushText();
+    cursor.classList.add("on");
+    placeCursor();
+    pointers[ev.pointerId] = { x: ev.clientX, y: ev.clientY };
+    try { stage.setPointerCapture(ev.pointerId); } catch (e) {}
+    video.play().catch(function () {});
+    ev.preventDefault();
+    if (!gesture) {
+      gesture = {
+        id: ev.pointerId,
+        lx: ev.clientX,
+        ly: ev.clientY,
+        sx: ev.clientX,
+        sy: ev.clientY,
+        t0: performance.now(),
+        moved: false,
+        drag: false,
+        multi: false,
+        ox: cx,
+        oy: cy,
+        scroll0: null,
+        scroll1: null,
+        base: null
+      };
+      cursor.classList.add("down");
+      return;
+    }
+    beginScroll();
+  }, { passive: false });
+
+  stage.addEventListener("pointermove", function (ev) {
+    if (mouse && ev.pointerId === mouse.id) {
+      var mp = stagePoint(ev.clientX, ev.clientY);
+      if (mp) { mouse.x = mp.x; mouse.y = mp.y; }
+      ev.preventDefault();
+      return;
+    }
+    if (isMouse(ev)) {
+      cursor.classList.remove("on");
+      return;
+    }
+    if (!pointers[ev.pointerId]) return;
+    pointers[ev.pointerId].x = ev.clientX;
+    pointers[ev.pointerId].y = ev.clientY;
+    ev.preventDefault();
+    if (!gesture) return;
+    if (gesture.multi || ev.pointerId !== gesture.id) {
+      beginScroll();
+      return;
+    }
+    var travel = Math.hypot(ev.clientX - gesture.sx, ev.clientY - gesture.sy);
+    var dx, dy;
+    if (!gesture.moved) {
+      if (travel < 10) return;
+      gesture.moved = true;
+      if (performance.now() - gesture.t0 >= 320) {
+        gesture.drag = true;
+        cursor.classList.add("drag");
+      }
+      var ux = (ev.clientX - gesture.sx) / travel;
+      var uy = (ev.clientY - gesture.sy) / travel;
+      dx = ev.clientX - (gesture.sx + ux * 10);
+      dy = ev.clientY - (gesture.sy + uy * 10);
+    } else {
+      dx = ev.clientX - gesture.lx;
+      dy = ev.clientY - gesture.ly;
+    }
+    gesture.lx = ev.clientX;
+    gesture.ly = ev.clientY;
+    moveCursor(dx, dy);
+  }, { passive: false });
+
+  function forgetPointer(ev) {
+    if (mouse && ev.pointerId === mouse.id) {
+      var m = mouse;
+      mouse = null;
+      ev.preventDefault();
+      var end = stagePoint(ev.clientX, ev.clientY);
+      var x2 = end ? end.x : m.x;
+      var y2 = end ? end.y : m.y;
+      var travel = Math.hypot(ev.clientX - m.sx, ev.clientY - m.sy);
+      if (travel < 10) {
+        send({ type: "tap", x: frac(m.x0), y: frac(m.y0) });
+      } else {
+        var ms = Math.round(Math.min(700, Math.max(180, travel * 1.1)));
+        send({ type: "swipe", x1: frac(m.x0), y1: frac(m.y0), x2: frac(x2), y2: frac(y2), ms: ms });
+      }
+      return;
+    }
+    delete pointers[ev.pointerId];
+    ev.preventDefault();
+    if (!gesture) return;
+    var left = 0;
+    for (var id in pointers) left++;
+    if (left > 0) {
+      gesture.multi = true;
+      return;
+    }
+    endGesture();
+  }
+  stage.addEventListener("pointerup", forgetPointer, { passive: false });
+  stage.addEventListener("pointercancel", function (ev) {
+    if (mouse && ev.pointerId === mouse.id) {
+      mouse = null;
+      return;
+    }
+    delete pointers[ev.pointerId];
+    var left = 0;
+    for (var id in pointers) left++;
+    if (left === 0) {
+      gesture = null;
+      cursor.classList.remove("down");
+      cursor.classList.remove("drag");
+    }
+  });
+  stage.addEventListener("contextmenu", function (ev) { ev.preventDefault(); });
+  stage.addEventListener("touchmove", function (ev) { ev.preventDefault(); }, { passive: false });
+
+  var wheelDX = 0, wheelDY = 0, wheelPX = 0, wheelPY = 0, wheelTimer = 0;
+  function flushWheel() {
+    wheelTimer = 0;
+    var dx = wheelDX, dy = wheelDY;
+    wheelDX = 0;
+    wheelDY = 0;
+    if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+    var box = videoBox();
+    if (Math.abs(dx) > Math.abs(dy)) {
+      var dw = box ? box.dw : 640;
+      var magX = Math.min(0.55, Math.max(0.1, Math.abs(dx) / dw));
+      var x2 = clamp01(wheelPX + (dx > 0 ? -magX : magX));
+      if (Math.abs(x2 - wheelPX) < 0.02) return;
+      send({ type: "swipe", x1: frac(wheelPX), y1: frac(wheelPY), x2: frac(x2), y2: frac(wheelPY), ms: 220 });
+      return;
+    }
+    var dh = box ? box.dh : 360;
+    var magY = Math.min(0.55, Math.max(0.1, Math.abs(dy) / dh));
+    var y2 = clamp01(wheelPY + (dy > 0 ? -magY : magY));
+    if (Math.abs(y2 - wheelPY) < 0.02) return;
+    send({ type: "swipe", x1: frac(wheelPX), y1: frac(wheelPY), x2: frac(wheelPX), y2: frac(y2), ms: 220 });
+  }
+  stage.addEventListener("wheel", function (ev) {
+    if (ev.ctrlKey || mouse || gesture) return;
+    var p = stagePoint(ev.clientX, ev.clientY);
+    if (!p) return;
+    ev.preventDefault();
+    var dx = ev.deltaX, dy = ev.deltaY;
+    if (ev.deltaMode === 1) { dx *= 16; dy *= 16; }
+    else if (ev.deltaMode === 2) {
+      dx *= stage.clientWidth || 800;
+      dy *= stage.clientHeight || 450;
+    }
+    wheelDX += dx;
+    wheelDY += dy;
+    wheelPX = p.x;
+    wheelPY = p.y;
+    if (!wheelTimer) wheelTimer = setTimeout(flushWheel, 70);
+  }, { passive: false });
+
+  var textBuf = "";
+  var textTimer = 0;
+  function flushText() {
+    if (textTimer) { clearTimeout(textTimer); textTimer = 0; }
+    if (!textBuf) return;
+    var t = textBuf;
+    textBuf = "";
+    send({ type: "text", text: t });
+  }
+  function queueText(ch) {
+    textBuf += ch;
+    if (textBuf.length >= 32) { flushText(); return; }
+    if (!textTimer) textTimer = setTimeout(flushText, 40);
+  }
+  window.addEventListener("keydown", function (ev) {
+    if (ev.metaKey || ev.isComposing || ev.keyCode === 229 || ev.key === "Dead" || ev.key === "Unidentified") return;
+    if (ev.ctrlKey && !ev.altKey) return;
+    var code = 0;
+    if (ev.key === "Enter") code = 66;
+    else if (ev.key === "Backspace") code = 67;
+    else if (ev.key === "Tab") code = 61;
+    else if (ev.key === "Escape") code = 4;
+    else if (ev.key === "ArrowUp") code = 19;
+    else if (ev.key === "ArrowDown") code = 20;
+    else if (ev.key === "ArrowLeft") code = 21;
+    else if (ev.key === "ArrowRight") code = 22;
+    else if (ev.key.length === 1) {
+      ev.preventDefault();
+      queueText(ev.key);
+      return;
+    } else return;
+    ev.preventDefault();
+    flushText();
+    video.play().catch(function () {});
+    send({ type: "key", code: code });
+  }, true);
+  window.addEventListener("resize", placeCursor);
+  video.addEventListener("loadedmetadata", placeCursor);
+  if (window.ResizeObserver) new ResizeObserver(placeCursor).observe(stage);
+  placeCursor();
+
+  document.querySelectorAll("button[data-key]").forEach(function (b) {
+    b.addEventListener("click", function (ev) {
+      ev.preventDefault();
+      video.play().catch(function () {});
+      send({ type: "key", code: Number(b.getAttribute("data-key")) });
+    });
+  });
+
+  connect();
+})();
+</script>
+</body>
+</html>
