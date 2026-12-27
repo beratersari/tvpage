@@ -36,6 +36,7 @@
     <div id="status">Baglaniyor</div>
   </div>
   <div id="keys">
+    <button type="button" id="power">Televizyon aç/kapa</button>
     <button type="button" data-key="4">Geri</button>
     <button type="button" data-key="3">Ana sayfa</button>
     <button type="button" data-key="25">Ses −</button>
@@ -467,6 +468,11 @@
   if (window.ResizeObserver) new ResizeObserver(placeCursor).observe(stage);
   placeCursor();
 
+  document.getElementById("power").addEventListener("click", function (ev) {
+    ev.preventDefault();
+    video.play().catch(function () {});
+    send({ type: "power" });
+  });
   document.querySelectorAll("button[data-key]").forEach(function (b) {
     b.addEventListener("click", function (ev) {
       ev.preventDefault();

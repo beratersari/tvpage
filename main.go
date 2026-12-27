@@ -764,6 +764,10 @@ func handleInput(data []byte) {
 		for _, part := range encodeInputText(msg.Text) {
 			enqueueInput("text", part)
 		}
+	case "wake":
+		enqueueInput(wakeInput()...)
+	case "power":
+		enqueueInput(powerInput()...)
 	}
 }
 
@@ -803,6 +807,47 @@ func swipeDuration(ms int) string {
 		ms = 900
 	}
 	return strconv.Itoa(ms)
+}
+
+// wakeInput turns the screen on. It is not the power toggle.
+func wakeInput() []string {
+	return []string{"keyevent", "224"}
+}
+
+// powerInput turns the screen off when it is on, and on when it is off.
+// Key 26 is the hardware power key and can cut the set completely, so the
+// page uses sleep and wake. The page stays up either way.
+func powerInput() []string {
+	return powerKey(screenIsOn(readPowerDump()))
+}
+
+func powerKey(on bool) []string {
+	if on {
+		return []string{"keyevent", "223"}
+	}
+	return wakeInput()
+}
+
+func readPowerDump() string {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/system/bin/dumpsys", "power").Output()
+	if err != nil {
+		return ""
+	}
+	return string(out)
+}
+
+func screenIsOn(dump string) bool {
+	for _, line := range strings.Split(dump, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "mWakefulness=") {
+			continue
+		}
+		state := strings.TrimPrefix(line, "mWakefulness=")
+		return state == "Awake" || state == "Dreaming"
+	}
+	return false
 }
 
 func allowedKey(code int) bool {

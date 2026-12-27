@@ -63,10 +63,35 @@ func TestAllowedKey(t *testing.T) {
 			t.Errorf("key %d should be allowed", c)
 		}
 	}
-	for _, c := range []int{0, 1, 7, 26, 62, 111, 112} {
+	for _, c := range []int{0, 1, 7, 26, 62, 111, 112, 223, 224} {
 		if allowedKey(c) {
 			t.Errorf("key %d should be blocked", c)
 		}
+	}
+}
+
+func TestWakeTurnsScreenOnOnly(t *testing.T) {
+	got := wakeInput()
+	if len(got) != 2 || got[0] != "keyevent" || got[1] != "224" {
+		t.Fatalf("wake %v", got)
+	}
+}
+
+func TestScreenPowerToggle(t *testing.T) {
+	if got := powerKey(true); len(got) != 2 || got[1] != "223" {
+		t.Fatalf("off %v", got)
+	}
+	if got := powerKey(false); len(got) != 2 || got[1] != "224" {
+		t.Fatalf("on %v", got)
+	}
+	if !screenIsOn("mHolding=true\n  mWakefulness=Awake\n") {
+		t.Fatal("awake")
+	}
+	if !screenIsOn("mWakefulness=Dreaming") {
+		t.Fatal("dream")
+	}
+	if screenIsOn("mWakefulness=Asleep") || screenIsOn("mWakefulness=Dozing") || screenIsOn("") {
+		t.Fatal("off states")
 	}
 }
 

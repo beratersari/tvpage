@@ -10,6 +10,8 @@
 
 .field private nextWrite:J
 
+.field private mWake:Landroid/os/PowerManager$WakeLock;
+
 .method public constructor <init>()V
     .locals 0
 
@@ -60,13 +62,15 @@
 
     invoke-direct {p0}, Lcom/odam2/boot/Svc;->foreground()V
 
+    invoke-direct {p0}, Lcom/odam2/boot/Svc;->holdWake()V
+
     invoke-static {}, Lcom/odam2/boot/Svc;->begin()Z
 
     move-result v0
 
     if-nez v0, :go
 
-    const/4 v0, 0x2
+    const/4 v0, 0x1
 
     return v0
 
@@ -77,7 +81,7 @@
 
     invoke-virtual {v0}, Ljava/lang/Thread;->start()V
 
-    const/4 v0, 0x2
+    const/4 v0, 0x1
 
     return v0
 .end method
@@ -102,13 +106,9 @@
     invoke-direct {p0, v0}, Lcom/odam2/boot/Svc;->log(Ljava/lang/String;)V
 
     :done
-    invoke-static {}, Lcom/odam2/boot/Svc;->finishRun()V
+    const-string v0, "hizmet acik kaliyor"
 
-    const/4 v0, 0x1
-
-    invoke-virtual {p0, v0}, Landroid/app/Service;->stopForeground(Z)V
-
-    invoke-virtual {p0}, Landroid/app/Service;->stopSelf()V
+    invoke-direct {p0, v0}, Lcom/odam2/boot/Svc;->log(Ljava/lang/String;)V
 
     return-void
 .end method
@@ -615,6 +615,84 @@
     return v0
 .end method
 
+.method private holdWake()V
+    .locals 4
+
+    :try_start_0
+    invoke-virtual {p0}, Landroid/content/Context;->getContentResolver()Landroid/content/ContentResolver;
+
+    move-result-object v0
+
+    const-string v1, "sleep_timeout"
+
+    const/4 v2, -0x1
+
+    invoke-static {v0, v1, v2}, Landroid/provider/Settings$Secure;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+
+    const-string v1, "tv_idle_standby_time"
+
+    const v2, 0x7fffffff
+
+    invoke-static {v0, v1, v2}, Landroid/provider/Settings$Global;->putInt(Landroid/content/ContentResolver;Ljava/lang/String;I)Z
+    :try_end_0
+    .catch Ljava/lang/Throwable; {:try_start_0 .. :try_end_0} :catch_set
+
+    goto :lock
+
+    :catch_set
+    const-string v0, "bekleme ayari yazilamadi"
+
+    invoke-direct {p0, v0}, Lcom/odam2/boot/Svc;->log(Ljava/lang/String;)V
+
+    :lock
+    iget-object v0, p0, Lcom/odam2/boot/Svc;->mWake:Landroid/os/PowerManager$WakeLock;
+
+    if-eqz v0, :have
+
+    return-void
+
+    :have
+    :try_start_1
+    const-string v0, "power"
+
+    invoke-virtual {p0, v0}, Landroid/content/Context;->getSystemService(Ljava/lang/String;)Ljava/lang/Object;
+
+    move-result-object v0
+
+    check-cast v0, Landroid/os/PowerManager;
+
+    const/4 v1, 0x1
+
+    const-string v2, "odam2:host"
+
+    invoke-virtual {v0, v1, v2}, Landroid/os/PowerManager;->newWakeLock(ILjava/lang/String;)Landroid/os/PowerManager$WakeLock;
+
+    move-result-object v0
+
+    const/4 v1, 0x0
+
+    invoke-virtual {v0, v1}, Landroid/os/PowerManager$WakeLock;->setReferenceCounted(Z)V
+
+    invoke-virtual {v0}, Landroid/os/PowerManager$WakeLock;->acquire()V
+
+    iput-object v0, p0, Lcom/odam2/boot/Svc;->mWake:Landroid/os/PowerManager$WakeLock;
+
+    const-string v0, "ekran kapaninca da sayfa acik"
+
+    invoke-direct {p0, v0}, Lcom/odam2/boot/Svc;->log(Ljava/lang/String;)V
+    :try_end_1
+    .catch Ljava/lang/Throwable; {:try_start_1 .. :try_end_1} :catch_lock
+
+    return-void
+
+    :catch_lock
+    const-string v0, "uyaniklik alinmadi"
+
+    invoke-direct {p0, v0}, Lcom/odam2/boot/Svc;->log(Ljava/lang/String;)V
+
+    return-void
+.end method
+
 .method private foreground()V
     .locals 5
 
@@ -677,7 +755,7 @@
 
     invoke-virtual {v1, v0}, Landroid/app/Notification$Builder;->setContentTitle(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
-    const-string v0, "Sayfa baslatiliyor"
+    const-string v0, "Sayfa acik"
 
     invoke-virtual {v1, v0}, Landroid/app/Notification$Builder;->setContentText(Ljava/lang/CharSequence;)Landroid/app/Notification$Builder;
 
