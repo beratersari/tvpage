@@ -1,46 +1,48 @@
+English · [Türkçe](README.tr.md)
+
 # tvpage
 
-Android TV ekranını aynı ağdaki telefondan veya bilgisayardan açan sayfa. Sayfa televizyonun içinde çalışır. Kurulumdan sonra bilgisayarın açık kalması gerekmez.
+A page that opens an Android TV screen from a phone or a computer on the same network. The page runs on the television. After setup, the computer does not need to stay on.
 
-Televizyon tam kapanıp açılınca küçük bir açılış uygulaması sayfayı yeniden başlatır. Adres `http://odam2.local:8080`. Sayfada parola yok. Ağın kendi parolası yeter.
+When the television fully powers off and back on, a small boot app starts the page again. The address is `http://odam2.local:8080`. The page has no password. The network password is enough.
 
-## Parçalar
+## Parts
 
-`tvpage`, televizyonda kabuk kullanıcısı olarak çalışan Go sunucusudur. `0.0.0.0:8080` üzerinde sayfayı ve `/ws` görüntüsünü verir. Görüntü, resmi scrcpy 5.2 sunucusundan gelen H.264 akışının tarayıcıya fMP4 olarak verilmesidir. Ses yoktur.
+`tvpage` is the Go server. It runs on the television as the shell user. It serves the page and the `/ws` picture on `0.0.0.0:8080`. The picture is the H.264 stream from the official scrcpy 5.2 server, remuxed to fMP4 for the browser. There is no audio.
 
-`page.html` sayfanın kendisidir. Sunucuya gömülüdür.
+`page.html` is the page. It is embedded in the server.
 
-`cmd/kick`, televizyonun kendi hata ayıklama kapısına bağlanan küçük istemcidir. Açılış uygulaması bunu `libkick.so` adıyla çalıştırır.
+`cmd/kick` is a small client that connects to the television's own debugging port. The boot app runs it under the name `libkick.so`.
 
-`boot/`, `com.odam2.boot` paketidir. Smali ile yazılmıştır. Açılışta kablosuz hata ayıklamayı açar ve sayfa çalışmıyorsa başlatır.
+`boot/` is the `com.odam2.boot` package, written in Smali. On boot it turns on wireless debugging and starts the page when the page is not already running.
 
-Resmi scrcpy sunucu jar'ı bu depoda yoktur. Cihazda `/data/local/tmp/scrcpy-server.jar` yolunda durur. Sürüm argümanı tam `5.2` olmak zorundadır.
+The official scrcpy server jar is not in this repository. On the device it is at `/data/local/tmp/scrcpy-server.jar`. The version argument must be exactly `5.2`.
 
-## Sayfa
+## The page
 
-Telefon ve bilgisayar aynı sayfayı açar, farklı davranır.
+The phone and the computer open the same page and behave differently.
 
-Telefonda parmak, görüntünün üstündeki beyaz oku oynatır. Ok televizyon camında değil, telefondaki görüntünün üstündedir. Kısa dokunuş okun ucuna tıklar. Basılı tutup kaydırmak tek kaydırmadır. İki parmakla dikey kaydırma, okun olduğu yerde kaydırır.
+On a phone, a finger moves the white arrow over the picture. The arrow is on the phone's picture, not on the television glass. A short tap clicks the tip of the arrow. A press and drag is one swipe. A two-finger vertical scroll swipes where the arrow is.
 
-Bilgisayarda işletim sisteminin imleci kullanılır. Tıklama, görüntüde imlecin altındaki noktaya gider. Sürüklemek tek kaydırmadır. Tekerlek veya izleme dörtgeninin kaydırması, imlecin olduğu yerde kaydırır. Hareket, tuş basılı değilken komut göndermez.
+On a computer, the operating system's pointer is used. A click hits the point under the pointer on the picture. A drag is one swipe. The wheel, or a trackpad scroll, swipes where the pointer is. Moving the pointer sends no command while no button is held.
 
-Klavye, televizyonda bir yazı alanı seçiliyse yazı gönderir. Enter, silme, sekme, kaçış ve ok tuşları tuş olayıdır. `ş ğ ö ü ı` televizyonun sanal klavyesinde karşılıksızdır; `ç` gider. Karşılıksız harf, yanındaki harfi düşürmesin diye tek başına gönderilir.
+The keyboard sends text when a text field is selected on the television. Enter, Backspace, Tab, Escape, and the arrow keys are key events. `ş ğ ö ü ı` have no key on the television's virtual keyboard. `ç` does. An unmapped letter is sent by itself so it does not drop the letter next to it.
 
-Ekranın altındaki düğmeler geri, ana sayfa, ses ve yönlerdir.
+The buttons under the picture are back, home, volume, and the directions.
 
-## Açılış
+## Boot
 
-`com.odam2.boot` açılış yayınını dinler. Ön plan hizmeti `adb_enabled` ve `adb_wifi_enabled` ayarlarını gerekirse 1 yapar. İkisini de asla 0 yapmaz. Sonra `127.0.0.1` üzerindeki hata ayıklama kapısına kendi anahtarıyla bağlanır ve kabuk komutunu çalıştırır.
+`com.odam2.boot` listens for the boot broadcast. Its foreground service sets `adb_enabled` and `adb_wifi_enabled` to 1 when that is needed. It never sets either value to 0. It then connects to the debugging port on `127.0.0.1` with its own key and runs the shell command.
 
-Komut, `tvpage` zaten çalışıyorsa ona dokunmaz. Çalışmıyorsa `/data/local/tmp/tvpage` sürecini başlatır. Sonuç `/data/local/tmp/odam2-boot.status` dosyasına yazılır.
+If `tvpage` is already running, the command leaves it alone. If it is not, the command starts `/data/local/tmp/tvpage`. The result is written to `/data/local/tmp/odam2-boot.status`.
 
-Uygulamanın anahtarı, uygulamanın kendi dosya klasöründe üretilir. Bilgisayarın adb anahtarı televizyona konmaz. İlk bağlantıda televizyon “Her zaman izin ver” diyebileceğin bir pencere açabilir. Bu pencere bir kez kabul edildikten sonra aynı anahtar kayıtlı kalır.
+The app creates its key in its own files directory. The computer's adb key is not placed on the television. The first connection can show a dialog with "Always allow". After that dialog is accepted once, the same key stays authorized.
 
-Bu sette TCL açılış listesi yoktur. Uygulama standart `BOOT_COMPLETED` yolunu kullanır. Paket, kullanıcı bir kez açmadan açılış yayınını almaz.
+This set has no TCL boot list. The app uses the standard `BOOT_COMPLETED` path. The package does not receive the boot broadcast until it has been opened once.
 
-## Derleme
+## Build
 
-Sayfa ve kick aynı modüldedir. İkisi de 32 bit ARM ister. `arm64` bu televizyonda çalışmaz. CGO kapalıdır. PIE kullanılmaz.
+The page and kick live in the same module. Both need 32-bit ARM. An `arm64` binary does not run on this television. CGO is off. PIE is not used.
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags '-s -w' -o tvpage-arm .
@@ -48,31 +50,37 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags '-s -w' 
 go test ./...
 ```
 
-Açılış paketi apktool ile `boot/` klasöründen kurulur. `libkick.so` paketin içinde sıkıştırılmadan durur ve `lib` adıyla çıkar. Çünkü uygulama klasörü çoğu zaman çalıştırılamaz, çıkarılan yerel kütüphane klasörü çalıştırılabilir.
+The boot package is built with apktool from the `boot/` directory. `libkick.so` is stored in the package uncompressed and is extracted with a `lib` name, because the app directory is often not executable and the extracted native-library directory is.
 
-Paketi, daha önce kurulan uygulamayla aynı imzayla imzala. İmza deposu bu git deposunda değildir. Farklı imza, kurulu uygulamanın üzerine yazılmasını engeller. Uygulama silinirse içindeki adb anahtarı da gider ve izin penceresi yeniden çıkar.
+Sign the package with the same signature as the app that is already installed. The keystore is not in this git repository. A different signature cannot replace the installed app. Uninstalling the app also removes the adb key inside it, and the permission dialog comes back.
 
-`WRITE_SECURE_SETTINGS` kurulunca kabuktan verilir:
+`WRITE_SECURE_SETTINGS` is granted from the shell after install:
 
 ```sh
 adb shell pm grant com.odam2.boot android.permission.WRITE_SECURE_SETTINGS
 adb shell am start -n com.odam2.boot/.Main
 ```
 
-## Doğrulama
+## What was checked
 
-Tam Android yeniden başlatması denendi. Ağ geldikten kısa süre sonra açılış uygulaması kablosuz hata ayıklamayı açtı, kayıtlı anahtarla `127.0.0.1:5555` kapısına bağlandı ve sayfayı başlattı. Yeni bir izin penceresi çıkmadı. `http://odam2.local:8080` yanıt verdi.
+A full Android reboot was tried. Shortly after the network came back, the boot app turned on wireless debugging, connected to `127.0.0.1:5555` with the saved key, and started the page. A new permission dialog did not appear. `http://odam2.local:8080` answered.
 
-Bu açılışta TLS kapısı boştu. Düz 5555 kapısı kullanıldı. TLS kodu istemcide durur ve yalnızca döngüsel adreste konuşur. O yol bu cihazda canlı denenmedi.
+On that boot the TLS port was empty. Plain port 5555 was used. The TLS code remains in the client and speaks only to a loopback address. That path was not tried live on this device.
 
-Kumandanın yalnızca ekranı uyuttuğu kapanış, açılış yayını üretmeyebilir. Tam kapanıp Android'in yeniden kalktığı durumda yol çalıştı.
+A remote that only puts the screen to sleep may not send a boot broadcast. The path worked when the set fully shut down and Android started again.
 
-## Sınırlar
+## While the screen is off
 
-Sayfayı herkes, televizyonla aynı ağdaysa açabilir. Parola bilerek yoktur.
+While the set stays plugged in, the page stays up. If the remote turns the screen off, the television's processor does not go to sleep. The same address still opens. The **Televizyon aç/kapa** button turns the screen off when it is on, and on when it is off. The page stays up either way.
 
-Her açılışta kablosuz hata ayıklama yeniden açılır. Bu ağda daha önce izin almış bir bilgisayar tekrar bağlanabilir.
+Pulling the plug stops everything. If plugging it back in makes the television start Android again, the boot app brings the page back. That return was tried with a full reboot. An unplug follows the same path when the television is set to turn on when mains power returns.
 
-Ekran görüntüsünü normal bir uygulama alamaz. `tvpage` kabuk kullanıcısı olarak kalmak zorundadır.
+## Limits
 
-Önyükleyici açılmaz. Açmak televizyonu siler ve bozabilir.
+Anyone on the same network as the television can open the page. There is no password on purpose.
+
+Wireless debugging is turned on again at every boot. A computer that was already allowed on this network can connect again.
+
+An ordinary app cannot capture the screen. `tvpage` has to keep running as the shell user.
+
+The bootloader stays locked. Unlocking it can wipe the television and break it.

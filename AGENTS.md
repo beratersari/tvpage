@@ -1,53 +1,59 @@
-# Ajan notları
+English · [Türkçe](AGENTS.tr.md)
 
-Bu depo herkese açıktır. İçine kişisel bilgi, ağ adresi, MAC, bilgisayar adı, hesap, parola, anahtar veya imza deposu koyma. Günlüğe veya sohbete de yazma.
+# Agent notes
 
-Kurulu uygulamanın imzası deponun dışındadır: `~/Library/Application Support/tvpage/odam2-boot.keystore` ve yanındaki `odam2-boot.pass`. Parolayı yazdırma. Depoya kopyalama. Güncellemeyi bu anahtarla imzala. Yeni anahtar, kurulu paketin üzerine yazılmaz. Silmek, uygulamanın içindeki adb anahtarını da siler.
+This repository is public. Do not put personal information, a network address, a MAC, a computer name, an account, a password, a key, or a keystore in it. Do not write those into the log or into chat either.
 
-## Televizyon
+The installed app is signed outside this repository: `~/Library/Application Support/tvpage/odam2-boot.keystore` and the `odam2-boot.pass` file beside it. Do not print the password. Do not copy the keystore into the repository. Sign updates with this key. A new key does not replace the installed package. Uninstalling also deletes the adb key inside the app.
 
-Cihaz 32 bit ARM'dir. `GOARCH=arm GOARM=7 CGO_ENABLED=0`. PIE derleme kullanma. `arm64` ikili çalışmaz.
+## Television
 
-`tvpage` kabuk kullanıcısıdır ve `/data/local/tmp/tvpage` yolundadır. Ekranı ancak bu kullanıcı alabilir. Uygulama UID'si `app_process` ile ekran alamaz. Çalışan `tvpage` sürecini öldürme. Başlatma komutu `pidof` ile korunur.
+The device is 32-bit ARM. `GOARCH=arm GOARM=7 CGO_ENABLED=0`. Do not build a PIE binary. An `arm64` binary does not run.
 
-scrcpy jar'ı `/data/local/tmp/scrcpy-server.jar` yolundadır. Resmi 5.2 sunucusudur. İlk argüman tam `5.2` kalır. `cleanup=false`. Jar'ı değiştirme.
+`tvpage` runs as the shell user at `/data/local/tmp/tvpage`. Only that user can capture the screen. An app UID cannot capture the screen through `app_process`. Do not kill a running `tvpage` process. The start command is guarded with `pidof`.
 
-`adb_enabled` ve `adb_wifi_enabled` yalnız 1 yazılır, hiç 0 yazılmaz. `adbd` yeniden başlatılmaz. `adb tcpip` çalıştırılmaz. `persist.adb.tcp.port` bu sette kalıcı olmaz. `service call adb` yok. Hata ayıklama anahtarlarını temizleme. Temizlemek bilgisayarın bağlantısını keser.
+The scrcpy jar is at `/data/local/tmp/scrcpy-server.jar`. It is the official 5.2 server. The first argument stays exactly `5.2`. `cleanup=false`. Do not replace the jar.
 
-Bilgisayarın `~/.android/adbkey` özel anahtarını televizyona koyma. `kick` kendi anahtarını uygulamanın dosya klasöründe üretir. `-key` ile bilgisayarın anahtarını televizyona işaret etme.
+`adb_enabled` and `adb_wifi_enabled` are written only as 1, never as 0. Do not restart `adbd`. Do not run `adb tcpip`. `persist.adb.tcp.port` does not stick on this set. There is no `service call adb`. Do not clear the debugging keys. Clearing them disconnects the computer.
 
-TLS'de `InsecureSkipVerify` yalnız her iki kontrol de döngüsel adres dedikten sonra durur. Döngüsel olmayan yere TLS açma. Sunucu sertifikasının CN değeri `Adb` olmalıdır. İstemci sertifikası her istekte gönderilir. adb'nin CA listesi gerçek yayıncı adı değildir.
+Do not put the computer's `~/.android/adbkey` private key on the television. `kick` creates its own key in the app's files directory. Do not point `-key` at the computer's key on the television.
 
-ADB imzası: sunucunun 20 baytlık jetonu zaten SHA-1 özetidir. Üzerine bir daha `sha1.Sum` uygulanmaz. `rsa.SignPKCS1v15` jetonun kendisini, `crypto.SHA1` ile imzalar. SHA-1 burada parola için değil, adb'nin `RSA_verify(NID_sha1)` denetimi içindir.
+In TLS, `InsecureSkipVerify` stays on only after both checks say the address is loopback. Do not open TLS to anywhere else. The server certificate CN must be `Adb`. The client certificate is sent on every request. adb's CA list is not a real issuer name.
 
-İzin penceresini kodla kapatma, tuş veya dokunuş basma. Kullanıcı “Her zaman izin ver” der. Pencere açıkken istemciyi öldürme. Bekleme süresi bunun için uzundur.
+ADB signature: the server's 20-byte token is already the SHA-1 digest. Do not run `sha1.Sum` on it again. `rsa.SignPKCS1v15` signs the token itself with `crypto.SHA1`. SHA-1 here is for adb's `RSA_verify(NID_sha1)` check, not for a password.
 
-Açılış hizmeti en fazla iki bağlantı dener ve yaklaşık on beş dakika bekler. Kapı yoksa üç saniyede bir bakar. Ayar yazma en fazla otuz saniyede birdir.
+Do not dismiss the permission dialog from code, and do not inject a key or a tap. The user taps "Always allow". Do not kill the client while that dialog is open. The wait is long for that reason.
 
-`libkick.so` adı `lib` ile başlamak zorundadır. `nativeLibraryDir` içinden çalıştırılır. Sıkıştırılmadan paketlenir.
+The boot service tries at most two connections and waits about fifteen minutes. With no port, it looks every three seconds. It writes settings at most once every thirty seconds.
 
-TCL `AppBootPolicy` sağlayıcısı bu sette yoktur. O sağlayıcıya yazma. `appops AUTO_START` da yoktur.
+The `libkick.so` name has to start with `lib`. It is executed from `nativeLibraryDir`. It is packed uncompressed.
 
-`WRITE_SECURE_SETTINGS` ancak `pm grant` ile verilir. Kök veya önyükleyici ile aşma.
+The TCL `AppBootPolicy` provider is not on this set. Do not write to that provider. `appops AUTO_START` is not there either.
 
-Paketi bir kez başlatmadan açılış yayını gelmez. `stopped` kalkmalıdır. Yeniden başlatmayı kullanıcı istemeden yapma. Başlatmak ekrandakini keser.
+`WRITE_SECURE_SETTINGS` is granted only with `pm grant`. Do not bypass it with root or the bootloader.
 
-Fabrika bölümlerine yazma. `ip_unprivileged_port_start` düşürme. mDNS offload açma veya sıfırlama. `net.hostname` boş kalır. mDNS `SO_REUSEPORT` değeri bu çekirdekte 15'tir. Linux başlığındaki ad taşınmaz.
+The boot broadcast does not arrive until the package has been started once. `stopped` has to clear. Do not reboot unless the user asks. Starting it interrupts what is on screen.
 
-Ses seviyesini değiştirme. Deneme için 24 veya 25 tuşunu gönderme. Canlı görüntüye yazı veya dokunuş enjekte etme.
+Do not write factory partitions. Do not lower `ip_unprivileged_port_start`. Do not enable or reset mDNS offload. `net.hostname` stays empty. The `SO_REUSEPORT` value on this kernel is 15. Do not copy the name from the Linux header.
 
-## Sayfa
+Do not change the volume. Do not send key 24 or 25 as a test. Do not inject text or taps into the live picture.
 
-Parola ekleme. Kullanıcı ağ parolasının yettiğini söyledi. Köken, isteğin `Host` değeriyle aynı olmalıdır. Başka köken `/ws` açamaz.
+`power` sends 223 when the screen is on and 224 when it is off. `wake` is only 224. Key 26 stays off the generic key path. Key 26 can cut power to the board and drop the page. Do not add 223 or 224 to the generic key path either.
 
-İzinli tuşlar: 3, 4, 19, 20, 21, 22, 23, 24, 25, 61, 66, 67. 112 yoktur. Kabuk komutu serbest değildir. `input` yalnız `tap`, `swipe`, `keyevent` ve `text` ile gider.
+The boot service holds the `odam2:host` partial wake lock and does not stop itself. `sleep_timeout` stays -1. Do not shorten `tv_idle_standby_time`. Those two keep the page up when the screen turns off. Pulling the plug still kills the process. When the plug comes back, the boot broadcast starts the page.
 
-Telefon yolu göreli imleçtir. İnce imleç (`mouse` ve `pen`, izleme dörtgeni dahil) mutlak noktadır. Bu iki yolu birleştirme. İnce imleçte beyaz ok gizlidir. Dokunuş okun sınıfına `on` ekleyince ok yine görünür.
+## Page
 
-Tuş basılı değilken `mousemove` komut göndermez. Farede yalnız birincil tuş geçerlidir. Ctrl ile tekerlek tarayıcı kısayoludur ve yutulmaz.
+Do not add a password. The user said the network password is enough. The origin must match the request's `Host`. Another origin cannot open `/ws`.
 
-`metaKey`, `Dead`, `Unidentified`, `keyCode` 229 ve `isComposing` yok sayılır. Ctrl, AltGr değilse yok sayılır. Tek karakterlik tuşlar kısa bir tamponla `text` olur. Özel tuştan önce tampon boşalır.
+Allowed keys: 3, 4, 19, 20, 21, 22, 23, 24, 25, 61, 66, 67. There is no 112. Shell commands are not free-form. `input` goes out only as `tap`, `swipe`, `keyevent`, and `text`.
 
-`ş ğ ö ü ı` sanal klavyede yoktur. Onları ASCII parçasıyla birleştirme. `ç` ve `Ç` klavyededir.
+The phone path is a relative cursor. A fine pointer (`mouse` and `pen`, including a trackpad) is an absolute point. Do not merge these two paths. The white arrow is hidden for a fine pointer. A touch adds the class `on` to the arrow, and the arrow shows again.
 
-Görüntü koordinatı `wm size` mantıksal boyutudur. Fiziksel panel boyutuyla `input tap` verme.
+`mousemove` sends no command while no button is held. On a mouse, only the primary button counts. Ctrl plus the wheel is a browser shortcut and is not swallowed.
+
+Ignore `metaKey`, `Dead`, `Unidentified`, `keyCode` 229, and `isComposing`. Ignore Ctrl unless it is AltGr. One-character keys become `text` through a short buffer. The buffer flushes before a special key.
+
+`ş ğ ö ü ı` are not on the virtual keyboard. Do not join them to an ASCII run. `ç` and `Ç` are on the keyboard.
+
+Picture coordinates are the logical `wm size`. Do not `input tap` with the physical panel size.

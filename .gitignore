@@ -1,4 +1,5 @@
-# Derleme çıktısı ve imza. Depoya girmez.
+# Build output and signing material. Kept out of the repository.
+# Türkçe: Derleme çıktısı ve imza. Depoya girmez.
 /boot/build/
 /boot/lib/
 *.apk
